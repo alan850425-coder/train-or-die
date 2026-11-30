@@ -121,7 +121,7 @@ function fmtDate(d) {
     return `${mo}/${day}`;
 }
 function exportCSV(data) {
-    const rows = [["\uFEFFDate", "Plan", "Exercise", "Set", "Weight(kg)", "Reps", "Volume(kg)"]];
+    const rows = [["Date", "Plan", "Exercise", "Set", "Weight(kg)", "Reps", "Volume(kg)"]];
     Object.entries(data).sort().forEach(([date, rec]) => {
         (rec.sessions || []).forEach(s => {
             (s.sets || []).forEach((set, i) => {
@@ -129,7 +129,7 @@ function exportCSV(data) {
             });
         });
     });
-    const csv = rows.map(r => r.map(v => `"${v}"`).join(",")).join("\n");
+    const csv = "﻿" + rows.map(r => r.map(v => `"${v}"`).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -254,7 +254,7 @@ function ExPickerBody({ exercises, onSelect }) {
 }
 // ─── Active Workout Screen (one set at a time) ────────────────────────────────
 function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date, onFinish, onSaveState, initCursor = 0 }) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     // Flatten all sets into a list: [{exIdx, setIdx, exName, restSec}]
     const flat = [];
     sessions.forEach((s, ei) => {
@@ -325,6 +325,7 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
     const lastRec = getLastRecord(data, exName, date);
     // swap / add state
     const [showSwap, setShowSwap] = useState(false);
+    const [showHist, setShowHist] = useState(false);
     const [swapMode, setSwapMode] = useState("swap");
     const [swapPreview, setSwapPreview] = useState(null);
     const [customName, setCustomName] = useState("");
@@ -336,11 +337,17 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
             if (i !== ei)
                 return s;
             const newSets = s.sets.map((set, si) => {
-                var _a, _b, _c;
+                var _a;
+                var _b, _c;
                 const lastSet = (_a = lastRec === null || lastRec === void 0 ? void 0 : lastRec.sets) === null || _a === void 0 ? void 0 : _a[si];
-                return Object.assign(Object.assign({}, set), { weight: (_b = lastSet === null || lastSet === void 0 ? void 0 : lastSet.weight) !== null && _b !== void 0 ? _b : 0, reps: (_c = lastSet === null || lastSet === void 0 ? void 0 : lastSet.reps) !== null && _c !== void 0 ? _c : 0, done: false });
+                return {
+                    ...set,
+                    weight: (_b = lastSet === null || lastSet === void 0 ? void 0 : lastSet.weight) !== null && _b !== void 0 ? _b : 0,
+                    reps: (_c = lastSet === null || lastSet === void 0 ? void 0 : lastSet.reps) !== null && _c !== void 0 ? _c : 0,
+                    done: false
+                };
             });
-            return Object.assign(Object.assign({}, s), { exercise: newName, sets: newSets });
+            return { ...s, exercise: newName, sets: newSets };
         });
         setSessions(ns);
         setShowSwap(false);
@@ -366,7 +373,7 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
         }
     };
     const updateCurSet = (f, v) => {
-        const ns = sessions.map((s, i) => i === ei ? Object.assign(Object.assign({}, s), { sets: s.sets.map((set, j) => j === si ? Object.assign(Object.assign({}, set), { [f]: v }) : set) }) : s);
+        const ns = sessions.map((s, i) => i === ei ? { ...s, sets: s.sets.map((set, j) => j === si ? { ...set, [f]: v } : set) } : s);
         setSessions(ns);
     };
     const adj = (f, delta) => {
@@ -377,7 +384,7 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
     };
     const doneSet = () => {
         unlockAudio();
-        const ns = sessions.map((s, i) => i === ei ? Object.assign(Object.assign({}, s), { sets: s.sets.map((set, j) => j === si ? Object.assign(Object.assign({}, set), { done: true }) : set) }) : s);
+        const ns = sessions.map((s, i) => i === ei ? { ...s, sets: s.sets.map((set, j) => j === si ? { ...set, done: true } : set) } : s);
         setSessions(ns);
         if (!isLastSet) {
             const nextCursor = cursor + 1;
@@ -445,6 +452,7 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
     return (React.createElement("div", { style: { position: "fixed", inset: 0, background: "#060c18", display: "flex", flexDirection: "column", zIndex: 100, maxWidth: 480, margin: "0 auto" } },
         showSummary && React.createElement(SummaryModal, { totalSec: elapsed, restSec: totalRest, sessions: sessions, planName: planName, onClose: onFinish }),
         showBarbell && React.createElement(BarbellCalc, { initWeight: curSet.weight || 0, onClose: () => setShowBarbell(false) }),
+        showHist && React.createElement(ExerciseHistoryChart, { data: data, exName: (_a = sessions[ei]) === null || _a === void 0 ? void 0 : _a.exercise, onClose: () => setShowHist(false) }),
         showSwap && (React.createElement("div", { style: { position: "absolute", inset: 0, zIndex: 200 } },
             React.createElement("div", { style: { position: "absolute", inset: 0, background: "#000000dd", display: "flex", alignItems: "flex-end", justifyContent: "center" } },
                 React.createElement("div", { style: { background: "#0d1422", borderRadius: "20px 20px 0 0", width: "100%", maxWidth: 480, border: "1px solid #1e2a40", borderBottom: "none", maxHeight: "80vh", display: "flex", flexDirection: "column" } },
@@ -558,13 +566,13 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
                                         "kg"))),
                             React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 } },
                                 editMode && (React.createElement("button", { onClick: e => { e.stopPropagation(); if (s.sets.length > 1) {
-                                        const ns = sessions.map((ses, i) => i === idx ? Object.assign(Object.assign({}, ses), { sets: ses.sets.slice(0, -1) }) : ses);
+                                        const ns = sessions.map((ses, i) => i === idx ? { ...ses, sets: ses.sets.slice(0, -1) } : ses);
                                         setSessions(ns);
                                     } }, style: { width: 22, height: 22, borderRadius: 4, background: "#0a0e18", border: "1px solid #2a3a50", color: "#aab", cursor: "pointer", fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 } }, "\u2039")),
                                 React.createElement("div", { style: { textAlign: "center", minWidth: 20 } },
                                     React.createElement("div", { style: { color: "#aab", fontWeight: 700, fontSize: 15 } }, s.sets.length),
                                     React.createElement("div", { style: { color: "#334", fontSize: 9 } }, "SETS")),
-                                editMode && (React.createElement("button", { onClick: e => { e.stopPropagation(); const last = s.sets.slice(-1)[0] || { weight: 0, reps: 0 }; const ns = sessions.map((ses, i) => i === idx ? Object.assign(Object.assign({}, ses), { sets: [...ses.sets, { weight: last.weight, reps: last.reps, done: false }] }) : ses); setSessions(ns); }, style: { width: 22, height: 22, borderRadius: 4, background: "#0a0e18", border: "1px solid #2a3a50", color: "#aab", cursor: "pointer", fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 } }, "\u203A")),
+                                editMode && (React.createElement("button", { onClick: e => { e.stopPropagation(); const last = s.sets.slice(-1)[0] || { weight: 0, reps: 0 }; const ns = sessions.map((ses, i) => i === idx ? { ...ses, sets: [...ses.sets, { weight: last.weight, reps: last.reps, done: false }] } : ses); setSessions(ns); }, style: { width: 22, height: 22, borderRadius: 4, background: "#0a0e18", border: "1px solid #2a3a50", color: "#aab", cursor: "pointer", fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 } }, "\u203A")),
                                 editMode && (React.createElement("button", { onClick: e => { e.stopPropagation(); deleteEx(idx); }, style: { width: 28, height: 28, borderRadius: 7, background: "#ff4d6d0a", border: "1px solid #ff4d6d33",
                                         color: "#ff4d6d", fontSize: 16, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, marginLeft: 4 } }, "\u00D7")))));
                     }),
@@ -598,7 +606,7 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
                 const mb = MBADGE[mode];
                 return mb ? React.createElement("div", { style: { display: "inline-block", background: `${mb.c}18`, border: `1px solid ${mb.c}44`, borderRadius: 20, color: mb.c, fontSize: 10, padding: "2px 10px", marginBottom: 6, fontWeight: 700 } }, mb.l) : null;
             })(),
-            ((_b = (_a = sessions[ei]) === null || _a === void 0 ? void 0 : _a.sets[si]) === null || _b === void 0 ? void 0 : _b.warmup) && React.createElement("div", { style: { color: "#f0a500", fontSize: 11, marginBottom: 4 } }, "\u26A0 \u6696\u8EAB\u7D44\uFF08\u4E0D\u8A08\u5165\u7D71\u8A08\uFF09"),
+            ((_c = (_b = sessions[ei]) === null || _b === void 0 ? void 0 : _b.sets[si]) === null || _c === void 0 ? void 0 : _c.warmup) && React.createElement("div", { style: { color: "#f0a500", fontSize: 11, marginBottom: 4 } }, "\u26A0 \u6696\u8EAB\u7D44\uFF08\u4E0D\u8A08\u5165\u7D71\u8A08\uFF09"),
             React.createElement("div", { style: { color: planColor, fontWeight: 900, fontSize: 13, letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 } },
                 "SET ",
                 si + 1,
@@ -607,13 +615,13 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
             React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 2 } },
                 React.createElement("div", { style: { color: "#e0e8f0", fontWeight: 900, fontSize: 22 } }, exName),
                 React.createElement("button", { onClick: () => setShowSwap(true), style: { background: "#f0a50015", border: "1px solid #f0a50044", borderRadius: 7, color: "#f0a500", fontSize: 11, padding: "3px 9px", cursor: "pointer", flexShrink: 0 } }, "\u63DB")),
-            ((_c = sessions[ei]) === null || _c === void 0 ? void 0 : _c.superPair) && React.createElement("div", { style: { color: "#a855f7", fontSize: 11, marginTop: 2 } },
+            ((_d = sessions[ei]) === null || _d === void 0 ? void 0 : _d.superPair) && React.createElement("div", { style: { color: "#a855f7", fontSize: 11, marginTop: 2 } },
                 "\u26A1 \u63A5\u8457\u505A\uFF1A",
                 React.createElement("span", { style: { fontWeight: 700 } }, sessions[ei].superPair)),
             React.createElement("div", { style: { display: "flex", justifyContent: "center", gap: 5, marginTop: 8 } }, sessions[ei].sets.map((s, j) => (React.createElement("div", { key: j, style: { width: j === si ? 20 : 8, height: 8, borderRadius: 99, transition: "width 0.2s",
                     background: j < si ? "#22c55e" : j === si ? planColor : s.warmup ? "#f0a50044" : "#1a2535" } }))))),
         React.createElement("div", { style: { flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 24px", gap: 12 } },
-            ((_d = sessions[ei]) === null || _d === void 0 ? void 0 : _d.mode) === "unilateral" ? (React.createElement("div", { style: { display: "flex", gap: 16 } }, [{ side: "左", field: "weight", color: "#00e5ff" }, { side: "右", field: "weightR", color: "#6bcb77" }].map(({ side, field, color }) => (React.createElement("div", { key: side, style: { flex: 1 } },
+            ((_e = sessions[ei]) === null || _e === void 0 ? void 0 : _e.mode) === "unilateral" ? (React.createElement("div", { style: { display: "flex", gap: 16 } }, [{ side: "左", field: "weight", color: "#00e5ff" }, { side: "右", field: "weightR", color: "#6bcb77" }].map(({ side, field, color }) => (React.createElement("div", { key: side, style: { flex: 1 } },
                 React.createElement("div", { style: { color: "#445", fontSize: 11, textAlign: "center", marginBottom: 8 } },
                     side,
                     " KGS"),
@@ -633,11 +641,11 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
                         "=",
                         v))),
                     React.createElement("button", { onClick: () => setShowBarbell(true), style: { background: "#00e5ff0a", border: "1px solid #00e5ff33", borderRadius: 20, color: "#00e5ff", fontSize: 11, padding: "3px 12px", cursor: "pointer" } }, "\uD83D\uDD29 \u69D3\u7247")),
-                ((_e = sessions[ei]) === null || _e === void 0 ? void 0 : _e.mode) === "dropset" && si > 0 && (React.createElement("div", { style: { textAlign: "center", marginTop: 6, color: "#ff6b6b", fontSize: 11 } },
+                ((_f = sessions[ei]) === null || _f === void 0 ? void 0 : _f.mode) === "dropset" && si > 0 && (React.createElement("div", { style: { textAlign: "center", marginTop: 6, color: "#ff6b6b", fontSize: 11 } },
                     "\u5EFA\u8B70\uFF1A",
-                    Math.round((((_f = sessions[ei].sets[si - 1]) === null || _f === void 0 ? void 0 : _f.weight) || 0) * 0.9 / 2.5) * 2.5,
+                    Math.round((((_g = sessions[ei].sets[si - 1]) === null || _g === void 0 ? void 0 : _g.weight) || 0) * 0.9 / 2.5) * 2.5,
                     "kg\uFF08\u4E0A\u7D44 -10%\uFF09")),
-                ((_g = sessions[ei]) === null || _g === void 0 ? void 0 : _g.mode) === "pyramid" && (React.createElement("div", { style: { textAlign: "center", marginTop: 6, color: "#4ecdc4", fontSize: 11 } }, si < Math.ceil(exTotalSets / 2) - 1 ? "↑ 遞增階段" : si === Math.ceil(exTotalSets / 2) - 1 ? "🔝 頂點" : "↓ 遞減階段")))),
+                ((_h = sessions[ei]) === null || _h === void 0 ? void 0 : _h.mode) === "pyramid" && (React.createElement("div", { style: { textAlign: "center", marginTop: 6, color: "#4ecdc4", fontSize: 11 } }, si < Math.ceil(exTotalSets / 2) - 1 ? "↑ 遞增階段" : si === Math.ceil(exTotalSets / 2) - 1 ? "🔝 頂點" : "↓ 遞減階段")))),
             React.createElement("div", null,
                 React.createElement("div", { style: { color: "#445", fontSize: 11, textAlign: "center", marginBottom: 10, letterSpacing: 2 } }, "REPS"),
                 React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 24 } },
@@ -648,9 +656,11 @@ function ActiveWorkout({ sessions, setSessions, planName, planColor, data, date,
                     React.createElement("button", { onClick: () => adj("reps", 1), style: { width: 64, height: 64, borderRadius: "50%", background: "#0e1a2e", border: `2px solid ${planColor}44`, color: planColor, fontSize: 28, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 300 } }, "+")))),
         React.createElement("div", { style: { padding: "0 20px 32px", background: "#0a1020" } },
             lastRec && (React.createElement("div", { style: { background: "#0a1018", borderRadius: 10, padding: "8px 14px", marginBottom: 10, border: "1px solid #1a2535" } },
-                React.createElement("div", { style: { color: "#334", fontSize: 10, marginBottom: 5, letterSpacing: 1 } },
-                    "\u4E0A\u6B21 ",
-                    fmtDate(lastRec.date)),
+                React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 } },
+                    React.createElement("span", { style: { color: "#334", fontSize: 10, letterSpacing: 1 } },
+                        "\u4E0A\u6B21 ",
+                        fmtDate(lastRec.date)),
+                    React.createElement("button", { onClick: () => setShowHist(true), style: { background: "#00e5ff0a", border: "1px solid #00e5ff33", borderRadius: 20, color: "#00e5ff", fontSize: 11, padding: "3px 12px", cursor: "pointer" } }, "\uD83D\uDCC8 \u91CD\u91CF\u8D70\u52E2")),
                 React.createElement("div", { style: { display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" } },
                     lastRec.sets.map((s, i) => {
                         const isCurrent = i === si;
@@ -1012,15 +1022,15 @@ const COLORS = ["#ff6b6b", "#4ecdc4", "#ffd93d", "#6bcb77", "#ff9f43", "#a855f7"
 function PlanEditor({ plan, onSave, onDelete, onBack, exercises }) {
     const [draft, setDraft] = useState(JSON.parse(JSON.stringify(plan)));
     const [showPicker, setShowPicker] = useState(null); // ei index
-    const sf = (f, v) => setDraft(d => (Object.assign(Object.assign({}, d), { [f]: v })));
-    const addEx = () => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: [...d.exercises, { name: "", restSec: 90, sets: [{ weight: "", reps: "" }] }] })));
-    const removeEx = (ei) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.filter((_, i) => i !== ei) })));
-    const seName = (ei, v) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { name: v }) : e) })));
-    const seRest = (ei, v) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { restSec: v === "" ? "" : +v }) : e) })));
-    const seMode = (ei, v) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { mode: v }) : e) })));
-    const sePair = (ei, v) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { superPair: v }) : e) })));
-    const seUnilateral = (ei, v) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { unilateral: v }) : e) })));
-    const addSet = (ei) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => {
+    const sf = (f, v) => setDraft(d => ({ ...d, [f]: v }));
+    const addEx = () => setDraft(d => ({ ...d, exercises: [...d.exercises, { name: "", restSec: 90, sets: [{ weight: "", reps: "" }] }] }));
+    const removeEx = (ei) => setDraft(d => ({ ...d, exercises: d.exercises.filter((_, i) => i !== ei) }));
+    const seName = (ei, v) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, name: v } : e) }));
+    const seRest = (ei, v) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, restSec: v === "" ? "" : +v } : e) }));
+    const seMode = (ei, v) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, mode: v } : e) }));
+    const sePair = (ei, v) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, superPair: v } : e) }));
+    const seUnilateral = (ei, v) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, unilateral: v } : e) }));
+    const addSet = (ei) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => {
             if (i !== ei)
                 return e;
             const last = e.sets.slice(-1)[0] || { weight: "", reps: "", warmup: false };
@@ -1033,11 +1043,11 @@ function PlanEditor({ plan, onSave, onDelete, onBack, exercises }) {
                 const mid = Math.floor(n / 2);
                 newW = n <= mid ? Math.round((+last.weight * 1.1) / 2.5) * 2.5 : Math.round((+last.weight * 0.9) / 2.5) * 2.5;
             }
-            return Object.assign(Object.assign({}, e), { sets: [...e.sets, { weight: newW, reps: last.reps, warmup: false }] });
-        }) })));
-    const remSet = (ei, si) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { sets: e.sets.filter((_, j) => j !== si) }) : e) })));
-    const ssv = (ei, si, f, v) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { sets: e.sets.map((s, j) => j === si ? Object.assign(Object.assign({}, s), { [f]: v }) : s) }) : e) })));
-    const toggleWarmup = (ei, si) => setDraft(d => (Object.assign(Object.assign({}, d), { exercises: d.exercises.map((e, i) => i === ei ? Object.assign(Object.assign({}, e), { sets: e.sets.map((s, j) => j === si ? Object.assign(Object.assign({}, s), { warmup: !s.warmup }) : s) }) : e) })));
+            return { ...e, sets: [...e.sets, { weight: newW, reps: last.reps, warmup: false }] };
+        }) }));
+    const remSet = (ei, si) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, sets: e.sets.filter((_, j) => j !== si) } : e) }));
+    const ssv = (ei, si, f, v) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, sets: e.sets.map((s, j) => j === si ? { ...s, [f]: v } : s) } : e) }));
+    const toggleWarmup = (ei, si) => setDraft(d => ({ ...d, exercises: d.exercises.map((e, i) => i === ei ? { ...e, sets: e.sets.map((s, j) => j === si ? { ...s, warmup: !s.warmup } : s) } : e) }));
     const MODE_OPTIONS = [
         { id: "normal", label: "一般", color: "#445" },
         { id: "warmup", label: "暖身組", color: "#f0a500" },
@@ -1135,7 +1145,7 @@ function PlanEditor({ plan, onSave, onDelete, onBack, exercises }) {
 function PlansPage({ plans, setPlans }) {
     const [editing, setEditing] = useState(null);
     const exercises = LS.get("wt_exercises", DEFAULT_EXERCISES);
-    const savePlan = (draft) => { const np = editing === "new" ? [...plans, Object.assign(Object.assign({}, draft), { id: Date.now().toString() })] : plans.map((p, i) => i === editing ? draft : p); setPlans(np); LS.set("wt_plans", np); setEditing(null); };
+    const savePlan = (draft) => { const np = editing === "new" ? [...plans, { ...draft, id: Date.now().toString() }] : plans.map((p, i) => i === editing ? draft : p); setPlans(np); LS.set("wt_plans", np); setEditing(null); };
     const deletePlan = () => { const np = plans.filter((_, i) => i !== editing); setPlans(np); LS.set("wt_plans", np); setEditing(null); };
     if (editing !== null) {
         const plan = editing === "new" ? { id: "new", name: "", emoji: "🔴", color: "#ff6b6b", exercises: [] } : plans[editing];
